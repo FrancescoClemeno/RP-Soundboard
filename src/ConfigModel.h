@@ -55,6 +55,13 @@ class ConfigModel
 
 	void notifyAllEvents();
 
+	QString getSyncFolder(int config) const
+	{
+		return m_syncFolders[config];
+	}
+	void setSyncFolder(const QString& folder); // cartella della configurazione attiva
+	void syncFolder(int config);
+
 	static QString GetConfigPath();
 	static QString GetFullConfigPath();
 
@@ -171,6 +178,7 @@ class ConfigModel
 	void writeConfiguration(QSettings& settings, const QString& name, const std::vector<SoundInfo>& sounds);
 
 	std::vector<Observer*> m_obs;
+	std::array<QString, NUM_CONFIGS> m_syncFolders;
 	std::array<std::vector<SoundInfo>, NUM_CONFIGS> m_sounds;
 	int m_activeConfig;
 

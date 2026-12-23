@@ -34,6 +34,8 @@ namespace Ui
 class MainWindow;
 }
 
+class QFileSystemWatcher;
+
 class MainWindow : public QWidget
 {
 	Q_OBJECT
@@ -92,6 +94,7 @@ class MainWindow : public QWidget
 	void onSaveModel();
 	void onLoadModel();
 	void onThemeButtonClicked();
+	void syncFolders();
 
   signals:
 	void hotkeyRecordedEvent(QString keyword, QString key);
@@ -141,6 +144,8 @@ class MainWindow : public QWidget
 	ExpandableSection* settingsSection;
 	ExpandableSection* configsSection;
 	QTimer* playingIconTimer;
+	QFileSystemWatcher* m_folderWatcher;
+	QTimer* m_syncTimer;
 	int playingIconIndex;
 	QIcon m_pauseIcon;
 	QIcon m_playIcon;

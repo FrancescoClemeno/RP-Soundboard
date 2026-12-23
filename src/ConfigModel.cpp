@@ -10,6 +10,8 @@
 #include "common.h"
 
 #include <QSettings>
+#include <QDir>
+#include <map>
 
 #include "ConfigModel.h"
 #include "Theme.h"
@@ -64,6 +66,9 @@ void ConfigModel::readConfig(const QString& file)
 			settings.value(i == 0 ? QString("num_cols") : QString("num_cols%1").arg(i + 1), i == 0 ? 5 : m_cols[0])
 				.toInt();
 	}
+	for (int i = 0; i < NUM_CONFIGS; i++)
+		m_syncFolders[i] = settings.value(QString("sync_folder%1").arg(i + 1)).toString();
+
 	int volume_old = settings.value("volume", 50).toInt();
 	m_volumeLocal = settings.value("volumeLocal", volume_old).toInt();
 	m_volumeRemote = settings.value("volumeRemote", volume_old).toInt();
@@ -108,6 +113,9 @@ void ConfigModel::writeConfig(const QString& file)
 	settings.setValue("theme_mode", themeModeToString(m_themeMode));
 
 	for (int i = 0; i < NUM_CONFIGS; i++)
+		settings.setValue(QString("sync_folder%1").arg(i + 1), m_syncFolders[i]);
+
+	for (int i = 0; i < NUM_CONFIGS; i++)
 		writeConfiguration(settings, i == 0 ? QString("files") : QString("files%1").arg(i + 1), m_sounds[i]);
 	for (int i = 0; i < NUM_CONFIGS; i++)
 	{
@@ -146,6 +154,75 @@ void ConfigModel::writeConfiguration(QSettings& settings, const QString& name, c
 		sounds[i].saveToConfig(settings);
 	}
 	settings.endArray();
+}
+
+
+void ConfigModel::setSyncFolder(const QString& folder)
+{
+	m_syncFolders[m_activeConfig] = folder;
+	writeConfig();
+	syncFolder(m_activeConfig);
+}
+
+
+// Allinea le caselle ai file della cartella. I file gia' presenti restano dove sono,
+// cosi' hotkey, taglio, volume e colore non cambiano.
+void ConfigModel::syncFolder(int config)
+{
+	const QDir dir(m_syncFolders[config]);
+	if (m_syncFolders[config].isEmpty() || !dir.exists())
+		return; // es. disco scollegato: non svuotare la soundboard
+
+	const QStringList filters = {"*.mp3", "*.wav", "*.ogg", "*.flac", "*.m4a"};
+	std::map<QString, QString> files; // chiave in minuscolo -> percorso
+	for (const QFileInfo& fi : dir.entryInfoList(filters, QDir::Files))
+		files[fi.absoluteFilePath().toLower()] = fi.absoluteFilePath();
+
+	std::vector<SoundInfo> sounds = m_sounds[config];
+	bool changed = false;
+	for (SoundInfo& s : sounds)
+	{
+		if (!s.filename.isEmpty() && files.erase(QDir::fromNativeSeparators(s.filename).toLower()) == 0)
+		{
+			s = SoundInfo();
+			changed = true;
+		}
+	}
+
+	size_t slot = 0;
+	for (const auto& file : files)
+	{
+		while (slot < sounds.size() && !sounds[slot].filename.isEmpty())
+			slot++;
+		if (slot == sounds.size())
+			sounds.emplace_back();
+		sounds[slot].filename = file.second;
+		changed = true;
+	}
+	while (!sounds.empty() && sounds.back().filename.isEmpty())
+		sounds.pop_back();
+
+	// Griglia abbastanza grande (massimo 50 x 50, come nell'interfaccia)
+	const int count = (int)sounds.size();
+	int cols = m_cols[config];
+	if (count > cols * 50)
+		cols = std::min(50, (count + 49) / 50);
+	const int rows = std::max(1, std::min(50, (count + cols - 1) / cols));
+
+	if (!changed && rows == m_rows[config] && cols == m_cols[config])
+		return;
+
+	m_sounds[config] = sounds;
+	m_rows[config] = rows;
+	m_cols[config] = cols;
+	writeConfig();
+
+	if (config == m_activeConfig)
+	{
+		// Ricrea la griglia e aggiorna i nomi, senza ridimensionare la finestra
+		notify(NOTIFY_SET_ROWS, rows);
+		notify(NOTIFY_SET_COLS, cols);
+	}
 }
 
 

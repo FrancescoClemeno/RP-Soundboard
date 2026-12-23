@@ -10,6 +10,10 @@
 
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QApplication>
+#include <QDir>
+#include <QFileSystemWatcher>
+#include <QTimer>
 #include <QResizeEvent>
 #include <QMessageBox>
 #include <QPropertyAnimation>
@@ -44,6 +48,8 @@ enum button_choices_e
 	BC_SET_HOTKEY,
 	BC_SET_COLOR,
 	BC_DELETE,
+	BC_SET_FOLDER,
+	BC_CLEAR_FOLDER,
 };
 
 
@@ -185,6 +191,14 @@ MainWindow::MainWindow(ConfigModel* model, QWidget* parent /*= 0*/) :
 	actDeleteButton->setData((int)BC_DELETE);
 	m_buttonContextMenu.addAction(actDeleteButton);
 
+	QAction* actSetFolder = new QAction("Set Sound Folder (this configuration)", this);
+	actSetFolder->setData((int)BC_SET_FOLDER);
+	m_buttonContextMenu.addAction(actSetFolder);
+
+	QAction* actClearFolder = new QAction("Stop Folder Sync", this);
+	actClearFolder->setData((int)BC_CLEAR_FOLDER);
+	m_buttonContextMenu.addAction(actClearFolder);
+
 	createButtons();
 
 	ui->b_stop->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -259,6 +273,38 @@ MainWindow::MainWindow(ConfigModel* model, QWidget* parent /*= 0*/) :
 	setConfiguration(0);
 
 	applyTheme(m_model->getThemeMode());
+
+	// Aggiorna le caselle quando cambia il contenuto delle cartelle.
+	// Il timer raggruppa le notifiche durante le copie di molti file.
+	m_folderWatcher = new QFileSystemWatcher(this);
+	m_syncTimer = new QTimer(this);
+	m_syncTimer->setSingleShot(true);
+	m_syncTimer->setInterval(1000);
+	connect(m_folderWatcher, &QFileSystemWatcher::directoryChanged, this, [this]() { m_syncTimer->start(); });
+	connect(m_syncTimer, &QTimer::timeout, this, &MainWindow::syncFolders);
+	syncFolders();
+}
+
+void MainWindow::syncFolders()
+{
+	// Non toccare le caselle mentre e' aperta una finestra di dialogo
+	if (QApplication::activeModalWidget())
+	{
+		m_syncTimer->start();
+		return;
+	}
+
+	if (!m_folderWatcher->directories().isEmpty())
+		m_folderWatcher->removePaths(m_folderWatcher->directories());
+
+	for (int i = 0; i < NUM_CONFIGS; i++)
+	{
+		const QString folder = m_model->getSyncFolder(i);
+		if (folder.isEmpty() || !QDir(folder).exists())
+			continue;
+		m_folderWatcher->addPath(folder);
+		m_model->syncFolder(i);
+	}
 }
 
 void MainWindow::setConfiguration(int cfg)
@@ -323,6 +369,7 @@ void MainWindow::onLoadModel()
 	if (fn.isNull())
 		return;
 	m_model->readConfig(fn);
+	syncFolders();
 }
 
 void MainWindow::closeEvent(QCloseEvent*)
@@ -519,6 +566,24 @@ void MainWindow::showButtonContextMenu(const QPoint& point)
 				break;
 			case BC_DELETE:
 				deleteButton(buttonId);
+				break;
+			case BC_SET_FOLDER:
+			{
+				const QString folder = QFileDialog::getExistingDirectory(this, tr("Choose Sound Folder"));
+				if (!folder.isEmpty())
+				{
+					// Rimandato: la griglia viene ricreata, compreso il pulsante cliccato
+					QTimer::singleShot(0, this, [this, folder]()
+					{
+						m_model->setSyncFolder(folder);
+						syncFolders();
+					});
+				}
+				break;
+			}
+			case BC_CLEAR_FOLDER:
+				m_model->setSyncFolder(QString());
+				syncFolders();
 				break;
 			default:
 				break;
