@@ -27,6 +27,9 @@ jobs:
       with:
         fetch-depth: 0
 
+    - name: Fetch version tags
+      run: git fetch --tags https://github.com/MGraefe/RP-Soundboard.git
+
     - name: create submodule status file
       run: git submodule status > submodule_status
 
@@ -129,6 +132,9 @@ jobs:
     - uses: actions/checkout@v4
       with:
         fetch-depth: 0
+
+    - name: Fetch version tags
+      run: git fetch --tags https://github.com/MGraefe/RP-Soundboard.git
 
     - name: create submodule status file
       run: git submodule status > submodule_status
@@ -235,6 +241,9 @@ jobs:
     - uses: actions/checkout@v4
       with:
         fetch-depth: 0
+
+    - name: Fetch version tags
+      run: git fetch --tags https://github.com/MGraefe/RP-Soundboard.git
 
     - name: Download Windows x86 artifacts
       uses: actions/download-artifact@v4
